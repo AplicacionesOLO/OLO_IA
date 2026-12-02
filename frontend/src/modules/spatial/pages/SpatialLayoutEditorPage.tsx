@@ -522,6 +522,31 @@ export function SpatialLayoutEditorPage() {
                         ? 'Almacén sin modelo guardado todavía'
                         : 'Cargando el modelo guardado…'}
             </p>
+            {/*
+              Almacen SIN modelo: se dice CUAL y se ofrece cambiar. El navegador recuerda el
+              ultimo almacen elegido, y si era uno sin plano (WH-002) el 3D+ salia vacio sin
+              explicar por que (2/12: en localhost se veia y en produccion no).
+            */}
+            {racks.length === 0 && !guardadoEnServidor && (
+              <p className="t-mono-xs flex flex-wrap items-center gap-2 px-1 text-[var(--text-warn)]">
+                <span>
+                  «{almacen?.name ?? 'Este almacén'}» no tiene modelo guardado, por eso el 3D+ sale
+                  vacío.
+                </span>
+                {(warehouses.data ?? [])
+                  .filter((w) => w.id !== warehouseId)
+                  .map((w) => (
+                    <button
+                      key={w.id}
+                      type="button"
+                      onClick={() => setActiveWarehouse(w.id)}
+                      className="rounded-[var(--radius-sm)] px-2 py-0.5 text-[var(--text-accent)] [background:var(--glass-1)] hover:[background:var(--glass-2)]"
+                    >
+                      Ver {w.name}
+                    </button>
+                  ))}
+              </p>
+            )}
             {borradorLocalApartado && (
               <p className="t-mono-xs px-1 text-[var(--text-faint)]">
                 Este navegador tenía cambios sin guardar ({borradorLocalApartado.racks.length}{' '}

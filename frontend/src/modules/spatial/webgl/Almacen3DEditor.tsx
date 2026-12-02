@@ -46,6 +46,24 @@ import {
   useOcupacionPorHueco,
 } from '../services/useSpatial';
 import { Almacen3D } from './Almacen3D';
+import { ampliarPasillos } from './pasillos';
+
+//  Metros que se suman a cada pasillo en 3D+ (solo vista). Se recuerda por navegador.
+const OPCIONES_PASILLO = [
+  { metros: 0, texto: 'reales' },
+  { metros: 3, texto: '+3 m' },
+  { metros: 6, texto: '+6 m' },
+] as const;
+const CLAVE_PASILLO = 'olo.3dmas.pasillos';
+function leerPasillo(): number {
+  try {
+    const guardado = localStorage.getItem(CLAVE_PASILLO);
+    const v = Number(guardado);
+    return guardado !== null && OPCIONES_PASILLO.some((o) => o.metros === v) ? v : 3;
+  } catch {
+    return 3;
+  }
+}
 
 export function Almacen3DEditor({
   catalogo,
@@ -109,6 +127,15 @@ export function Almacen3DEditor({
     [racks, calibration.pixelsPerMeter, reference.origin, catalogo],
   );
 
+  //  PASILLOS AMPLIOS: solo al mirar. Al editar se ven las medidas reales, porque arrastrar
+  //  un rack desplazado guardaria una posicion que no es la suya.
+  const [pasillo, setPasillo] = useState(leerPasillo);
+  const extraPasillo = isEditing ? 0 : pasillo;
+  const escenaVista = useMemo(
+    () => ampliarPasillos(escena, { extra: extraPasillo }),
+    [escena, extraPasillo],
+  );
+
   //  Las figuras de la BASE, no del borrador: las ve todo el equipo y no se publican con el
   //  plano. Colocar una es un cambio inmediato, no un borrador que alguien guarda.
   const figuras = useFigurasColocadas(warehouseId ?? null);
@@ -158,8 +185,37 @@ export function Almacen3DEditor({
         tiene que estar posicionado. Sin él, la ventana se iría al principio de la página.
         Es el mismo montaje que el axonométrico. */
     <div className={cn('relative flex min-h-0', className)}>
+    <div className="t-mono-xs absolute left-2 top-2 z-10 flex items-center gap-1 rounded-[var(--radius-xs)] px-1.5 py-0.5 text-[var(--text-faint)] [background:var(--glass-1)]">
+      <span>pasillos</span>
+      {isEditing ? (
+        <span title="Al editar se muestran las medidas reales">reales (editando)</span>
+      ) : (
+        OPCIONES_PASILLO.map((o) => (
+          <button
+            key={o.metros}
+            type="button"
+            onClick={() => {
+              setPasillo(o.metros);
+              try {
+                localStorage.setItem(CLAVE_PASILLO, String(o.metros));
+              } catch {
+                /* sin almacenamiento: solo dura esta visita */
+              }
+            }}
+            className={cn(
+              'rounded-[var(--radius-xs)] px-1',
+              pasillo === o.metros
+                ? 'text-[var(--text-primary)] [background:var(--glass-2)]'
+                : 'hover:text-[var(--text-primary)]',
+            )}
+          >
+            {o.texto}
+          </button>
+        ))
+      )}
+    </div>
     <Almacen3D
-      escena={escena}
+      escena={escenaVista}
       slots={slots}
       figuras={figuras.data ?? SIN_FIGURAS}
       onTocarFigura={onTocarFigura}

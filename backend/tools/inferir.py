@@ -2114,6 +2114,51 @@ class EnviadorEnVivo:
         self._hilo.join(timeout=espera)
 
 
+def _firma_de_lectura(
+    lectura: list[dict[str, Any]],
+) -> tuple[tuple[tuple[str, ...], tuple[str, ...], bool], float] | None:
+    """La FIRMA y la VENTANA de una lectura en vivo, o `None` si no hay nada que leer.
+
+    La firma dice QUE se vio para no reenviar lo mismo decenas de fotogramas seguidos.
+    Reune las tres cosas que identifican una lectura: las ubicaciones, los PALLETS y si
+    habia hueco.
+
+    ── POR QUE EL PALLET VA EN LA FIRMA (vuelos del 2/12) ───────────────────────────
+
+    Antes la firma era solo `(ubicaciones, ¿hueco?)`. Un cuerpo de rack tiene UNA etiqueta
+    de ubicacion arriba del paral y DOS pallets debajo (-1 y -2). El dron mantiene esa
+    etiqueta a la vista mientras pasa de un pallet al otro, asi que las dos lecturas
+    —(U, P1) y (U, P2)— compartian firma y la SEGUNDA se tiraba como repeticion... con su
+    foto. Resultado: pallets sin detectar y «a veces omite la imagen del pallet». Con el
+    pallet en la firma, un pallet nuevo es SIEMPRE una lectura nueva.
+
+    ── POR QUE UN PALLET SIN UBICACION YA ES UNA LECTURA ────────────────────────────
+
+    La etiqueta de ubicacion esta en el paral y el bulto en el hueco: rara vez entran
+    juntos en el fotograma. Antes se exigia ubicacion o hueco, asi que un fotograma con
+    solo el QR del pallet no mandaba nada. La reconciliacion empareja el pallet con su
+    ubicacion por instante (±10 s), asi que el pallet leido solo TAMBIEN sirve.
+
+    La ventana: con codigo (de ubicacion O de pallet) se sabe QUE es y se repite muchos
+    fotogramas → ventana larga. Sin ningun codigo, solo huecos sin identificar → ventana
+    corta, porque dos huecos seguidos sin codigo son ubicaciones distintas (vuelo 25/11).
+    """
+    codigos_ubic = sorted(
+        {d["text_value"] for d in lectura
+         if d["class_name"] == "qr_ubicacion" and d["text_value"]}
+    )
+    codigos_pallet = sorted(
+        {d["text_value"] for d in lectura
+         if d["class_name"] == "qr_pallet" and d["text_value"]}
+    )
+    huecos_n = sum(1 for d in lectura if d["class_name"] == "hueco_vacio")
+    if not (codigos_ubic or codigos_pallet or huecos_n):
+        return None
+    firma = (tuple(codigos_ubic), tuple(codigos_pallet), huecos_n > 0)
+    ventana = REPETIR_LECTURA_S if (codigos_ubic or codigos_pallet) else REPETIR_SIN_CODIGO_S
+    return firma, ventana
+
+
 def _procesar_directo(
     api: Api,
     job: dict[str, Any],
@@ -2227,7 +2272,7 @@ def _procesar_directo(
             print(f"  aviso: directo sin fotos de prueba ({type(exc).__name__}: {exc})")
 
         pendientes: list[dict[str, Any]] = []
-        ya_enviadas: dict[tuple[tuple[str, ...], bool], float] = {}
+        ya_enviadas: dict[tuple[tuple[str, ...], tuple[str, ...], bool], float] = {}
         ultimo_envio = time.monotonic()
         seq = 0
         proximo = 0.0
@@ -2426,15 +2471,12 @@ def _procesar_directo(
             #  deducir la rejilla. La misma lectura repetida se manda una vez cada
             #  `REPETIR_LECTURA_S` (con codigo) o `REPETIR_SIN_CODIGO_S` (sin el).
             lectura = [d for d in del_fotograma if d["class_name"] in CLASES_DE_LECTURA]
-            codigos = sorted(
-                {d["text_value"] for d in lectura
-                 if d["class_name"] == "qr_ubicacion" and d["text_value"]}
-            )
-            huecos_n = sum(1 for d in lectura if d["class_name"] == "hueco_vacio")
-            hay_ubicacion = any(d["class_name"] == "qr_ubicacion" for d in lectura)
-            if lectura and (hay_ubicacion or huecos_n):
-                firma = (tuple(codigos), huecos_n > 0)
-                ventana = REPETIR_LECTURA_S if codigos else REPETIR_SIN_CODIGO_S
+            decision = _firma_de_lectura(lectura)
+            if decision is not None:
+                firma, ventana = decision
+                codigos = list(firma[0])
+                codigos_pallet = list(firma[1])
+                huecos_n = sum(1 for d in lectura if d["class_name"] == "hueco_vacio")
                 t = time.monotonic()
                 if t - ya_enviadas.get(firma, -1e9) >= ventana:
                     ya_enviadas[firma] = t
@@ -2468,7 +2510,12 @@ def _procesar_directo(
                     for d in lectura:
                         d.pop("_recorte", None)
                     pendientes.extend(lectura)
-                    estado = f"{huecos_n} HUECO(S) VACIO(S)" if huecos_n else "ocupada"
+                    if huecos_n:
+                        estado = f"{huecos_n} HUECO(S) VACIO(S)"
+                    elif codigos_pallet:
+                        estado = f"pallet {', '.join(codigos_pallet)}"
+                    else:
+                        estado = "ocupada"
                     print(
                         f"  > {', '.join(codigos) or '(ubicacion sin leer)'} · {estado}",
                         flush=True,

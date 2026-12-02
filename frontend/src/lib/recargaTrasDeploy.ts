@@ -42,3 +42,31 @@ export function vigilarDeploys(): void {
     if (recargarUnaVez()) e.preventDefault();
   });
 }
+
+/**
+ * ¿Hay una version NUEVA publicada? Compara el archivo principal de la app (su nombre
+ * lleva un hash) con el que sirve ahora el servidor. Una pestaña abierta no se entera
+ * sola de un deploy: seguia con la version vieja —sin los arreglos— hasta que alguien
+ * recargaba, y eso parecia que «otra vez» no funcionaba (2/12, el 3D+ en produccion).
+ */
+export function vigilarVersionNueva(alHaberNueva: () => void, cadaMs = 120_000): void {
+  const actual = [...document.querySelectorAll<HTMLScriptElement>('script[type="module"][src]')]
+    .map((s) => new URL(s.src, location.href).pathname)
+    .find((p) => p.includes('/assets/'));
+  //  En desarrollo (Vite) no hay hash que comparar.
+  if (!actual) return;
+  let avisado = false;
+  window.setInterval(() => {
+    if (avisado) return;
+    void fetch('/', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.text() : ''))
+      .then((html) => {
+        const nuevo = html.match(/\/assets\/index-[^"']+\.js/)?.[0];
+        if (nuevo && nuevo !== actual) {
+          avisado = true;
+          alHaberNueva();
+        }
+      })
+      .catch(() => {});
+  }, cadaMs);
+}

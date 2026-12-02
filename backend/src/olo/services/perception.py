@@ -134,6 +134,26 @@ def _ubicacion_probable(filas: list[dict[str, Any]]) -> None:
             f["probable_delta_s"] = round(delta, 1)
 
 
+def _cumplir_reglas_de_lectura(f: dict[str, Any]) -> dict[str, Any]:
+    """Ultima red antes de guardar: la fila cumple las reglas de `inventory.readings`.
+
+    Dos veces (2/12) un ajuste posterior a la conversion dejo una lectura contradictoria
+    —«vacio» con pallet leido; ubicacion con codigo pero «no intentada»— y la base rechazo
+    la reconciliacion ENTERA de un vuelo de 15 minutos. Aqui se corrige la incoherencia en
+    vez de perder todo: el codigo leido manda.
+    """
+    if (f["location_qr"] == "read") != (f["location_code_observed"] is not None):
+        f["location_qr"] = "read" if f["location_code_observed"] else "not_attempted"
+    if (f["pallet_qr"] == "read") != (f["pallet_code_observed"] is not None):
+        f["pallet_qr"] = "read" if f["pallet_code_observed"] else "not_attempted"
+    if f["content"] == "empty" and f["pallet_qr"] not in ("absent", "not_attempted"):
+        f["content"] = "pallet"
+    for c in ("location_confidence", "content_confidence", "pallet_confidence"):
+        if f.get(c) is not None:
+            f[c] = min(1.0, max(0.0, float(f[c])))
+    return f
+
+
 class PerceptionService:
     def __init__(
         self,
@@ -1376,7 +1396,7 @@ class PerceptionService:
             warehouse_id=warehouse_id,
             scan_id=scan_id,
             filas=[
-                {
+                _cumplir_reglas_de_lectura({
                     "location_code_observed": lect.location_code_observed,
                     "location_qr": lect.location_qr,
                     "location_confidence": lect.location_confidence,
@@ -1391,7 +1411,7 @@ class PerceptionService:
                     "crop_location_path": lect.crop_location_path,
                     "crop_content_path": lect.crop_content_path,
                     "crop_pallet_path": lect.crop_pallet_path,
-                }
+                })
                 for lect in resumen.lecturas
             ],
         )
@@ -1493,6 +1513,11 @@ class PerceptionService:
             lc.pallet_code_observed = elegido[0]
             if elegido[1] != actual:
                 lc.location_code_observed = elegido[1]
+                #  Con codigo, la ubicacion cuenta como leida: es una de las etiquetas que se
+                #  LEYERON en esos segundos (`vistas`). Sin esto, un pallet sin ubicacion que
+                #  recibia la del WMS quedaba «ubicacion no intentada» con codigo y violaba
+                #  `chk_read_locqr_code`: la reconciliacion entera fallaba (2/12).
+                lc.location_qr = "read"
 
     async def _filas_para_pantalla(
         self, filas: list[dict[str, Any]], scan_id: UUID | None = None

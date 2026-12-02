@@ -765,6 +765,25 @@ export function SpatialLayoutEditorPage() {
               catalogo={floorPlan.data?.items ?? SIN_CELDAS}
               onAbrirPublicado={guardar}
             />
+            {/* Borra SOLO los datos del plano que guarda este navegador (borradores) y
+                recarga: el modelo guardado en el servidor no se toca. */}
+            <button
+              type="button"
+              className="t-mono-xs mt-2 text-[var(--text-warn)] underline"
+              onClick={() => {
+                if (!window.confirm('¿Borrar los datos del plano guardados en ESTE navegador y recargar? El modelo guardado en el servidor no se toca.')) return;
+                try {
+                  for (const k of Object.keys(localStorage)) {
+                    if (k.startsWith('olo.spatial.') || k.startsWith('olo.layout')) localStorage.removeItem(k);
+                  }
+                } catch {
+                  /* sin localStorage no hay nada que borrar */
+                }
+                window.location.reload();
+              }}
+            >
+              Restablecer este navegador
+            </button>
             </details>
           </div>
           )}

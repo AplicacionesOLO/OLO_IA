@@ -309,6 +309,8 @@ export function Almacen3D({
   const cediRef = useRef<Cedi | null>(null);
   const etiquetasRef = useRef(etiquetas);
   const [error, setError] = useState<string | null>(null);
+  //  El diagnostico para cuando «no se ve nada» en un navegador concreto (2/12).
+  const [diagnostico, setDiagnostico] = useState<string | null>(null);
   const [placas, setPlacas] = useState(0);
   //  Piezas de estanteria construidas. `0` significa que se dejaron los cajones macizos —o
   //  porque ningun rack tiene catalogo, o porque la escena se pasaba del tope— y eso hay que
@@ -1592,6 +1594,52 @@ export function Almacen3D({
         <div className="absolute inset-0 flex items-center justify-center p-6 text-center">
           <span className="t-mono-xs text-[var(--text-warn)]">{error}</span>
         </div>
+      )}
+      {/*
+        ── DIAGNOSTICO ─────────────────────────────────────────────────────────────
+        En produccion el 3D+ se veia en un navegador de prueba y no en el del usuario, en la
+        misma PC. Este boton junta en un texto lo que hace falta para saber donde se rompe:
+        racks recibidos y dibujados, camara, tamaño del lienzo, GPU y lo que dibuja.
+      */}
+      <button
+        type="button"
+        onClick={() => {
+          const t = tres.current;
+          const host = contenedor.current;
+          let gpu = '?';
+          try {
+            const gl = t?.renderer.getContext();
+            const ext = gl?.getExtension('WEBGL_debug_renderer_info');
+            gpu = ext && gl ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : 'sin dato';
+          } catch {
+            gpu = 'error al leer';
+          }
+          const info = t?.renderer.info;
+          const c = t?.camera.position;
+          const m = t?.controles.target;
+          setDiagnostico(
+            [
+              `racks recibidos: ${escena.length} · piezas: ${piezas} · placas: ${placas}`,
+              `motor: ${t ? 'creado' : 'NO creado'} · lienzo: ${host?.clientWidth ?? 0}x${host?.clientHeight ?? 0} · dpr ${window.devicePixelRatio}`,
+              `dibuja: ${info?.render.calls ?? '-'} llamadas · ${info?.render.triangles ?? '-'} triangulos · ${info?.programs?.length ?? '-'} programas`,
+              `camara: ${c ? `${c.x.toFixed(1)}, ${c.y.toFixed(1)}, ${c.z.toFixed(1)}` : '-'} → ${m ? `${m.x.toFixed(1)}, ${m.y.toFixed(1)}, ${m.z.toFixed(1)}` : '-'}`,
+              `contexto: ${t?.renderer.getContext().isContextLost() ? 'PERDIDO' : 'ok'} · gpu: ${gpu}`,
+              `version: ${[...document.querySelectorAll('script[src*="/assets/"]')].map((x) => (x as HTMLScriptElement).src.split('/').pop()).join(',') || 'dev'}`,
+            ].join(String.fromCharCode(10)),
+          );
+        }}
+        className="t-mono-xs absolute right-2 top-2 rounded-[var(--radius-xs)] px-1.5 py-0.5 text-[var(--text-faint)] [background:var(--glass-1)] hover:[background:var(--glass-2)]"
+      >
+        Diagnóstico
+      </button>
+      {diagnostico && (
+        <pre
+          className="t-mono-xs absolute right-2 top-9 max-w-[90%] select-text whitespace-pre-wrap rounded-[var(--radius-sm)] p-2 text-[var(--text-primary)] [background:rgba(2,6,23,0.85)]"
+          onClick={() => setDiagnostico(null)}
+          title="Clic para cerrar"
+        >
+          {diagnostico}
+        </pre>
       )}
       {!error && (
         <div className="pointer-events-none absolute bottom-2 left-2 flex flex-col gap-0.5">

@@ -751,9 +751,11 @@ def convertir(
             location_qr = "not_attempted"
 
         # ── EJE 2 · contenido ──────────────────────────────────────────────
-        if bulto is None and vacio is None and codigo_pal:
+        if bulto is None and codigo_pal:
             #  Se leyo el codigo de un pallet: hay un pallet, aunque el modelo no dibujara
-            #  su caja. Sin esto la lectura salia «sin revisar» con el pallet identificado.
+            #  su caja o marcara «hueco vacio» (2/12: «vacio» + QR 2200017109356 en la
+            #  misma escena violaba `chk_read_empty_sin_pallet` y tumbaba la reconciliacion
+            #  entera). El QR leido es la prueba mas fuerte de las dos.
             content = "pallet"
             conf_content = _confianza(qr_pal)
         elif bulto is not None:
@@ -893,6 +895,19 @@ def convertir(
                     },
                 )
             )
+
+        #  Red de seguridad de las reglas de `inventory.readings` (0064): una lectura que las
+        #  viole no puede tumbar la reconciliacion de todo el vuelo. Ningun camino de arriba
+        #  deberia producirlas; si alguno lo hace, se corrige aqui en vez de fallar.
+        if content == "empty" and pallet_qr not in ("absent", "not_attempted"):
+            if codigo_pal:
+                content, conf_content = "pallet", _confianza(qr_pal)
+            else:
+                pallet_qr = "absent"
+        if (pallet_qr == "read") != bool(codigo_pal):
+            pallet_qr = "read" if codigo_pal else "not_attempted"
+        if (location_qr == "read") != bool(codigo_ubi):
+            location_qr = "read" if codigo_ubi else "not_attempted"
 
         referencia = qr_ubi or bulto or vacio or grupo[0]
         resumen.lecturas.append(

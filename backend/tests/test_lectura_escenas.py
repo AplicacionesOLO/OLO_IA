@@ -331,3 +331,18 @@ def test_dos_pallets_leidos_en_cuadro_son_dos_lecturas_con_su_posicion():
     por_pallet = {lc.pallet_code_observed: lc.location_code_observed for lc in r.lecturas}
     assert por_pallet["2200017910406"] == "RCL50-C015-N03-2"
     assert por_pallet["2200015232854"] == "RCL50-C015-N03-1"
+
+
+def test_hueco_vacio_con_qr_de_pallet_leido_es_un_pallet_y_no_rompe_la_regla():
+    #  2/12: «hueco_vacio» y el QR 2200017109356 leidos en la misma escena violaban
+    #  `chk_read_empty_sin_pallet` y la reconciliacion entera fallaba.
+    dets = _etiquetas_del_paral("RCL50-C019-N03", 0.32, fotograma=900) + [
+        _caja(det(CLASE_PAL, 700, "2200017109356", fotograma=900), 0.19, 0.04),
+        _caja(det(CLASE_VACIO, 700, fotograma=900), 0.05, 0.25),
+    ]
+    r = convertir(dets, patron_pallet=r"^22[0-9A-Z]{9,}$")
+    for lc in r.lecturas:
+        assert not (lc.content == "empty" and lc.pallet_qr not in ("absent", "not_attempted"))
+        assert (lc.pallet_qr == "read") == (lc.pallet_code_observed is not None)
+        assert (lc.location_qr == "read") == (lc.location_code_observed is not None)
+    assert any(lc.pallet_code_observed == "2200017109356" and lc.content == "pallet" for lc in r.lecturas)

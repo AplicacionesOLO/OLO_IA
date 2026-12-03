@@ -2071,47 +2071,83 @@ class LectorEnVivo:
             self._cap.release()
 
 
-class EnviadorEnVivo:
-    """Sube fotos y manda lotes en OTRO hilo, en orden (FIFO): la red no frena el analisis.
+#: Hilos que suben FOTOS en paralelo. Las subidas de recortes son independientes entre si
+#: —cada una es un PUT a Storage— y el orden no importa: la pantalla reintenta la imagen
+#: hasta 4 veces si aun no esta (ver `useCropUrl`). Con un solo hilo, un directo rapido
+#: encola fotos mas rapido de lo que suben y la cola crece sin parar: el 3/12 llego a 92 y,
+#: al cerrar, lo que no cupo en el tope de `vaciar()` se perdia —fotos de pallet que faltaban—.
+HILOS_FOTO = 5
 
-    El orden importa: la foto de una deteccion se sube ANTES del lote que la nombra. Un
-    fallo de una foto se ignora (es accesoria); el de un lote se guarda en `error` para
-    que el bucle lo vea —un HTTP 409 es «Terminar directo» pulsado en la app—.
+
+class EnviadorEnVivo:
+    """Manda al backend en OTRO(S) hilo(s) para que la red no frene el analisis. Dos carriles:
+
+    · CRITICO (un hilo, en orden): los lotes de detecciones y el cierre. El orden importa
+      —cada lote AÑADE— y un fallo se guarda en `error` para que el bucle lo vea (un HTTP
+      409 es «Terminar directo» pulsado en la app).
+    · FOTOS (`HILOS_FOTO` hilos, en paralelo): los recortes. Son accesorios, independientes
+      y sin orden, asi que no deben ir detras de los lotes ni frenarlos. Un fallo se ignora.
+
+    Antes era un solo carril FIFO y las fotos —muchas y pesadas— atascaban los lotes y, al
+    cerrar, no daba tiempo a vaciarlas. Separarlas arregla las dos cosas.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, hilos_foto: int = HILOS_FOTO) -> None:
         import queue
         import threading
 
         self._cola: queue.Queue[tuple[Callable[[], Any], bool] | None] = queue.Queue()
+        self._cola_foto: queue.Queue[Callable[[], Any] | None] = queue.Queue()
         self.error: Exception | None = None
         self._hilo = threading.Thread(target=self._bucle, name="enviador-directo", daemon=True)
         self._hilo.start()
+        self._hilos_foto = [
+            threading.Thread(target=self._bucle_foto, name=f"foto-directo-{i}", daemon=True)
+            for i in range(max(1, hilos_foto))
+        ]
+        for h in self._hilos_foto:
+            h.start()
 
     def _bucle(self) -> None:
         while True:
             tarea = self._cola.get()
             if tarea is None:
                 return
-            fn, critica = tarea
+            fn, _ = tarea
             try:
                 fn()
-            except Exception as exc:
-                if critica:
-                    self.error = exc
-                else:
-                    print(f"  aviso: foto sin subir ({type(exc).__name__}: {exc})", flush=True)
+            except Exception as exc:  # el fallo de un lote se reporta por `error`
+                self.error = exc
+
+    def _bucle_foto(self) -> None:
+        while True:
+            fn = self._cola_foto.get()
+            if fn is None:
+                return
+            try:
+                fn()
+            except Exception as exc:  # la foto es accesoria: se ignora
+                print(f"  aviso: foto sin subir ({type(exc).__name__}: {exc})", flush=True)
 
     def encolar(self, fn: Callable[[], Any], *, critica: bool = True) -> None:
-        self._cola.put((fn, critica))
+        if critica:
+            self._cola.put((fn, True))
+        else:
+            self._cola_foto.put(fn)
 
     def pendientes(self) -> int:
-        return self._cola.qsize()
+        return self._cola.qsize() + self._cola_foto.qsize()
 
     def vaciar(self, espera: float = 60.0) -> None:
-        """Termina lo encolado (al cerrar el directo)."""
+        """Termina lo encolado (al cerrar el directo). Primero las fotos (en paralelo, con
+        tope), luego el carril critico en orden."""
+        fin = time.monotonic() + espera
+        for _ in self._hilos_foto:
+            self._cola_foto.put(None)
+        for h in self._hilos_foto:
+            h.join(timeout=max(0.0, fin - time.monotonic()))
         self._cola.put(None)
-        self._hilo.join(timeout=espera)
+        self._hilo.join(timeout=max(5.0, fin - time.monotonic()))
 
 
 def _firma_de_lectura(

@@ -2197,12 +2197,6 @@ def _procesar_directo(
     #  en este mismo proceso, y le quitaba el turno al hilo que lee el video: en el vuelo
     #  del 26/11 dos cortes del stream cayeron justo en el segundo en que terminaba una
     #  sincronizacion. El corte vigente tiene como mucho 3 minutos, y se refresca al acabar.
-    if _WMS is not None:
-        _WMS.pausar()
-    #  Un directo `reservado` (ver `PerceptionService.start_live`) ya llega `running`.
-    if job.get("status") != "running":
-        api.post(f"/v1/perception/jobs/{job_id}/status", {"to_status": "running"})
-
     cap = None
     modelo = None
     lector_ocr = None
@@ -2211,6 +2205,25 @@ def _procesar_directo(
     enviadas = 0
     arranque = time.monotonic()
     try:
+        #  El WMS se PAUSA mientras dura el directo; se reanuda en el `finally`. Va DENTRO
+        #  del try a proposito: cuando estaba antes y el paso a `running` de abajo fallaba,
+        #  el `finally` no corria y el WMS quedaba pausado para siempre (vuelo del 3/12).
+        if _WMS is not None:
+            _WMS.pausar()
+        #  A `running` SOLO desde `queued` —la unica transicion valida; ver
+        #  `check_job_transition` en la migracion 0069—. Un directo `reservado` ya llega
+        #  `running` y se salta este paso. En cualquier otro estado el job no es nuestro
+        #  —otro worker lo tomo, o ya cerro—: forzar `running` daba un HTTP 422 que, al no
+        #  estar protegido el bucle, tumbaba el worker entero (vuelo del 3/12, 14:47).
+        estado_job = job.get("status")
+        if estado_job == "queued":
+            api.post(f"/v1/perception/jobs/{job_id}/status", {"to_status": "running"})
+        elif estado_job != "running":
+            raise RuntimeError(
+                f"el directo llego en estado '{estado_job}', ni 'queued' ni 'running': "
+                "otro worker lo tomo o ya cerro; no lo proceso"
+            )
+
         #  ── EL MODELO ENTRENADO, NO EL GENERICO ─────────────────────────────
         #  Antes el directo cargaba `local or "__preentrenado__"`: sin `--pesos`, un
         #  RF-DETR de COCO que no conoce racks ni etiquetas. Medido: dos directos frente
@@ -3364,17 +3377,44 @@ def main() -> int:
 
             if cola["jobs"]:
                 job = api.get(f"/v1/perception/jobs/{cola['jobs'][0]['id']}")
-                codigo = _procesar(
-                    api,
-                    job,
-                    latido,
-                    seco=args.seco,
-                    local=pesos_local,
-                    clases_manual=clases_manual,
-                    max_segundos=args.segundos,
-                    trozos=_lado_de_trozo(args.trozos),
-                    vision=vision,
-                )
+                try:
+                    codigo = _procesar(
+                        api,
+                        job,
+                        latido,
+                        seco=args.seco,
+                        local=pesos_local,
+                        clases_manual=clases_manual,
+                        max_segundos=args.segundos,
+                        trozos=_lado_de_trozo(args.trozos),
+                        vision=vision,
+                    )
+                except Exception as exc:
+                    #  UN trabajo que falla NO debe tumbar el worker. Antes solo el sondeo
+                    #  de la cola estaba protegido; un error dentro de `_procesar` —p. ej.
+                    #  un HTTP 422 al pasar un directo a `running`— subia hasta `main` y
+                    #  mataba el bucle (vuelo del 3/12: el worker quedo muerto tras un 422,
+                    #  y ningun directo posterior se analizo). `KeyboardInterrupt` es
+                    #  BaseException, no Exception, asi que Ctrl-C sigue cerrando limpio.
+                    if not args.bucle:
+                        raise
+                    print(
+                        f"el trabajo {job['id']} fallo ({type(exc).__name__}: {exc}); "
+                        "lo marco fallido y sigo con el siguiente",
+                        flush=True,
+                    )
+                    #  Que no se quede colgado en 'running'/'queued' y vuelva a salir en la
+                    #  cola en un bucle de fallos. Best-effort: si ya cerro, el 422 de
+                    #  'failed'->'failed' se ignora aqui.
+                    with contextlib.suppress(Exception):
+                        api.post(
+                            f"/v1/perception/jobs/{job['id']}/status",
+                            {"to_status": "failed",
+                             "reason": f"{type(exc).__name__}: {exc}"[:500]},
+                        )
+                    latido.en_trabajo(None)
+                    time.sleep(args.espera)
+                    continue
                 if not args.bucle:
                     return codigo
             else:

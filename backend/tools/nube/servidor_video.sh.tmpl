@@ -33,6 +33,11 @@ fi
 cat > /opt/mediamtx/mediamtx.yml <<YML
 logLevel: info
 
+# Tolerar baches del uplink del dron sin cortar la publicacion ni el visor.
+readTimeout: 30s
+writeTimeout: 30s
+writeQueueSize: 2048
+
 authMethod: internal
 authInternalUsers:
   - user: any
@@ -74,8 +79,16 @@ rtmp: yes
 rtmpAddress: :1935
 rtsp: yes
 rtspAddress: :8554
-hls: no
 srt: no
+
+# Visor HLS (con buffer): aguanta baches del uplink sin congelarse, a cambio de
+# unos segundos de latencia. Solo escucha en local; se sirve tras Caddy en /hls.
+hls: yes
+hlsAddress: 127.0.0.1:8888
+hlsVariant: fmp4
+hlsSegmentCount: 10
+hlsSegmentDuration: 1s
+hlsAlwaysRemux: yes
 
 # WebRTC solo detras de Caddy (HTTPS). El medio va por 8189 UDP, con TCP de respaldo
 # para redes que bloquean UDP.
@@ -138,7 +151,14 @@ ${HOST} {
 	handle_path /api/* {
 		reverse_proxy 127.0.0.1:9997
 	}
-	# El reproductor WebRTC (lo que la app embebe).
+	# Visor HLS (con buffer), lo que la app embebe. Se reescribe Location para que
+	# la verificacion de cookie del HLS no pierda el prefijo /hls al quitarlo Caddy.
+	handle_path /hls/* {
+		reverse_proxy 127.0.0.1:8888 {
+			header_down Location ^/ /hls/
+		}
+	}
+	# Reproductor WebRTC (baja latencia), de respaldo.
 	handle {
 		reverse_proxy 127.0.0.1:8889
 	}

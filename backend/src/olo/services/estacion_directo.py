@@ -165,7 +165,11 @@ def _leer_nube() -> dict[str, Any]:
         "dron_emitiendo": bool(servidor.get("ready")) if servidor else None,
         "dron_desde": (servidor or {}).get("readyTime"),
         **_resolucion(servidor),
-        "ver_video_url": f"https://{host}/{canal}/",
+        # Visor HLS (con buffer): aguanta baches del uplink sin congelarse, a
+        # cambio de unos segundos de latencia. El WebRTC (`/{canal}/`) era más
+        # inmediato pero se "pegaba" al perder señal. El proxy del EC2 reescribe
+        # Location para que la verificación de cookie del HLS no pierda `/hls`.
+        "ver_video_url": f"https://{host}/hls/{canal}/",
     }
 
 

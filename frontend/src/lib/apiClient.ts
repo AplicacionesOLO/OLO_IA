@@ -155,6 +155,22 @@ export class ApiClient {
   }
 
   private async toApiError(response: Response): Promise<ApiError> {
+    // ── El servidor (plan free de Render) despertando o desplegando ──────────
+    // Cuando la instancia está dormida o cambiando de versión, el BORDE de Render
+    // responde 404/502/503 con `x-render-routing: no-server|server-error` y un
+    // cuerpo que NO es el del backend. Eso no es «el recurso no existe»: es «espera
+    // a que arranque». Se marca aparte (SERVER_WAKING) para que el retry insista en
+    // vez de mostrar un error terminal, que es lo que hacía parecer caído al servidor.
+    const routing = response.headers.get('x-render-routing');
+    const bordeArrancando = routing != null && routing !== 'dynamic' && routing !== 'static';
+    if (bordeArrancando || [502, 503, 504].includes(response.status)) {
+      return new ApiError(
+        response.status,
+        'SERVER_WAKING',
+        'El servidor está despertando tras un rato inactivo.',
+      );
+    }
+
     try {
       const body = (await response.json()) as Partial<ApiErrorBody>;
       const e = body.error;

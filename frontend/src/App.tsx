@@ -33,7 +33,16 @@ function createQueryClient(): QueryClient {
           // No se reintenta lo que no tiene arreglo: un 403 o un 404 no cambian
           // por insistir, y reintentarlos solo retrasa el mensaje de error.
           if (error instanceof ApiError && isTerminal(error)) return false;
+          // El servidor dormido/desplegando (plan free de Render) tarda ~30-60 s en
+          // arrancar: se insiste bastante más, para que la app ESPERE a que despierte
+          // en vez de mostrar un error. Con el retryDelay de abajo, ~8 intentos ≈ 1 min.
+          if (error instanceof ApiError && error.code === 'SERVER_WAKING') return attempt < 8;
           return attempt < 2;
+        },
+        retryDelay: (attempt, error) => {
+          // Mientras arranca, espera fija y corta: insistir seguido no lo despierta antes.
+          if (error instanceof ApiError && error.code === 'SERVER_WAKING') return 6_000;
+          return Math.min(1_000 * 2 ** attempt, 15_000);
         },
       },
       mutations: { retry: false },

@@ -584,10 +584,11 @@ function Material({
       </div>
 
       {/* ── El directo, EN VIVO, aquí mismo ──────────────────────────────
-          El reproductor WebRTC del servidor de video (MediaMTX, puerto 8889), embebido.
-          Mismo host desde el que se abrió la app: en esta PC es localhost; desde otro
-          equipo de la red, la IP de esta PC. Solo mientras el directo está abierto: un
-          directo cerrado ya no emite y el reproductor quedaría en negro. */}
+          Por defecto el reproductor WebRTC del servidor de video (baja latencia,
+          ~0,5 s), ideal para pilotar. Si el uplink está malo y se congela, el enlace
+          de abajo abre el visor HLS (con buffer, ~2-3 s de delay, pero fluido). Nota:
+          el análisis NO depende de esto —lee por RTSP directo—, así que el visor que
+          elijas no cambia las lecturas. Solo mientras el directo está abierto. */}
       {esDirecto && (job.status === 'running' || job.status === 'queued') && (
         <div className="overflow-hidden rounded-[var(--radius-md)] bg-black">
           <iframe
@@ -598,6 +599,22 @@ function Material({
           />
         </div>
       )}
+      {esDirecto &&
+        (job.status === 'running' || job.status === 'queued') &&
+        estacion.data?.watchUrlHls && (
+          <p className="t-mono-xs text-[var(--text-faint)]">
+            Vas en baja latencia (WebRTC), para pilotar. ¿Se congela por mala señal?{' '}
+            <a
+              href={estacion.data.watchUrlHls}
+              target="_blank"
+              rel="noreferrer"
+              className="underline hover:text-[var(--text)]"
+            >
+              Abrir visor fluido (HLS)
+            </a>
+            . El retraso del HLS no afecta las lecturas.
+          </p>
+        )}
       {esDirecto && (job.status === 'running' || job.status === 'queued') && (
         <DetectadoAhora jobId={job.id} detecciones={detecciones} />
       )}

@@ -92,6 +92,7 @@ interface EstacionDirectoDto {
   video_alto?: number | null;
   calidad_baja?: boolean | null;
   ver_video_url: string;
+  ver_video_url_hls?: string | null;
   worker_vivo: boolean;
   directo_activo: {
     id: string;
@@ -576,6 +577,7 @@ export class ApiPerceptionRepository implements PerceptionRepository {
       videoHeight: d.video_alto ?? null,
       lowQuality: d.calidad_baja ?? null,
       watchUrl: d.ver_video_url,
+      watchUrlHls: d.ver_video_url_hls ?? null,
       workerAlive: d.worker_vivo,
       activeLive: d.directo_activo
         ? {

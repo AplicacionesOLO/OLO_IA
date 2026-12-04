@@ -2098,6 +2098,9 @@ class EstacionDirectoOut(ApiModel):
     calidad_baja: bool | None = None
     """El video llega por debajo de 1080p: las etiquetas QR difícilmente se leerán."""
     ver_video_url: str
+    """WebRTC (baja latencia): el visor predeterminado, para pilotar en vivo."""
+    ver_video_url_hls: str | None = None
+    """HLS (con buffer, ~2-3 s): alternativa fluida cuando el WebRTC se congela."""
     worker_vivo: bool
     directo_activo: DirectoActivoOut | None
 

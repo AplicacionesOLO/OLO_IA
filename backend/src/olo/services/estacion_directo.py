@@ -125,6 +125,8 @@ def _leer_maquina() -> dict[str, Any]:
         #  si medir y avisar: a 720p las etiquetas QR casi nunca se leen.
         **_resolucion(servidor),
         "ver_video_url": f"http://localhost:8889/{CANAL}",
+        # El servidor local no publica HLS; sin alternativa fluida aquí.
+        "ver_video_url_hls": None,
     }
 
 
@@ -165,11 +167,14 @@ def _leer_nube() -> dict[str, Any]:
         "dron_emitiendo": bool(servidor.get("ready")) if servidor else None,
         "dron_desde": (servidor or {}).get("readyTime"),
         **_resolucion(servidor),
-        # Visor HLS (con buffer): aguanta baches del uplink sin congelarse, a
-        # cambio de unos segundos de latencia. El WebRTC (`/{canal}/`) era más
-        # inmediato pero se "pegaba" al perder señal. El proxy del EC2 reescribe
-        # Location para que la verificación de cookie del HLS no pierda `/hls`.
-        "ver_video_url": f"https://{host}/hls/{canal}/",
+        # WebRTC (baja latencia ~0,5 s): el predeterminado, para pilotar en vivo.
+        "ver_video_url": f"https://{host}/{canal}/",
+        # HLS (con buffer, 2-3 s de delay): alternativa FLUIDA para cuando el uplink
+        # esté malo y el WebRTC se congele. El análisis NO usa ninguno de estos dos:
+        # el worker lee por RTSP directo (:8554), así que el delay del HLS no afecta
+        # las lecturas. El proxy del EC2 reescribe Location para no perder `/hls` en
+        # la verificación de cookie del HLS.
+        "ver_video_url_hls": f"https://{host}/hls/{canal}/",
     }
 
 

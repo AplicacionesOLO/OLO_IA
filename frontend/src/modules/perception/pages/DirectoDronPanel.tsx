@@ -102,12 +102,23 @@ export function DirectoDronPanel() {
           </span>
         </div>
         {emitiendo && (
-          <a href={e.watchUrl} target="_blank" rel="noreferrer">
-            <Button variant="ghost" size="xs">
-              <Video strokeWidth={1.5} className="size-3.5" />
-              Ver video
-            </Button>
-          </a>
+          <div className="flex items-center gap-1">
+            {/* WebRTC: baja latencia, para pilotar. */}
+            <a href={e.watchUrl} target="_blank" rel="noreferrer">
+              <Button variant="ghost" size="xs">
+                <Video strokeWidth={1.5} className="size-3.5" />
+                Ver video
+              </Button>
+            </a>
+            {/* HLS: alternativa fluida (con buffer) si el WebRTC se congela. */}
+            {e.watchUrlHls && (
+              <a href={e.watchUrlHls} target="_blank" rel="noreferrer" title="Con buffer: no se congela, pero ~2-3 s de retraso">
+                <Button variant="ghost" size="xs">
+                  Ver fluido
+                </Button>
+              </a>
+            )}
+          </div>
         )}
       </div>
 

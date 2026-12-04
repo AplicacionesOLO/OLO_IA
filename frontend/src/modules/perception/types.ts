@@ -628,7 +628,10 @@ export interface LiveStation {
   videoHeight: number | null;
   /** Por debajo de 1080p: las etiquetas QR difícilmente se leerán. */
   lowQuality: boolean | null;
+  /** WebRTC (baja latencia): el visor predeterminado, para pilotar en vivo. */
   watchUrl: string;
+  /** HLS (con buffer, ~2-3 s): alternativa fluida cuando el WebRTC se congela. `null` en local. */
+  watchUrlHls: string | null;
   workerAlive: boolean;
   activeLive: {
     id: string;

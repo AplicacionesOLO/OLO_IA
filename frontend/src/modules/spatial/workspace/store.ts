@@ -121,7 +121,9 @@ export interface WorkspaceState {
 }
 
 const DEFAULTS = {
-  leftPanelOpen: true,
+  // La columna «Estructura» (árbol de racks) arranca OCULTA: el mapa se lee mejor sin
+  // ella y quien la necesite la abre con el botón o «Alternar árbol».
+  leftPanelOpen: false,
   rightPanelOpen: true,
   leftPanelWidth: 300,
   rightPanelWidth: 340,
@@ -241,15 +243,15 @@ export const useWorkspaceStore = create<WorkspaceState>()(
       // v2: la forma de `nav` cambio. Sin subir la version, un estado v1 en
       // localStorage dejaria `nav` como `undefined` y `navOf` reventaria en el
       // primer render tras el despliegue.
-      version: 2,
+      version: 3,
       migrate: (persisted, version) => {
+        let estado: WorkspaceState;
         if (version < 2) {
           // La navegacion antigua era global y no se puede atribuir a un almacen:
           // se descarta. Los ajustes de panel y vista si se conservan.
           const viejo = (persisted ?? {}) as Partial<WorkspaceState>;
-          return {
+          estado = {
             ...DEFAULTS,
-            leftPanelOpen: viejo.leftPanelOpen ?? DEFAULTS.leftPanelOpen,
             rightPanelOpen: viejo.rightPanelOpen ?? DEFAULTS.rightPanelOpen,
             leftPanelWidth: viejo.leftPanelWidth ?? DEFAULTS.leftPanelWidth,
             rightPanelWidth: viejo.rightPanelWidth ?? DEFAULTS.rightPanelWidth,
@@ -258,8 +260,13 @@ export const useWorkspaceStore = create<WorkspaceState>()(
             layers: viejo.layers ?? DEFAULTS.layers,
             nav: {},
           } as WorkspaceState;
+        } else {
+          estado = persisted as WorkspaceState;
         }
-        return persisted as WorkspaceState;
+        // v3: la columna «Estructura» pasa a arrancar OCULTA. Se fuerza una vez para
+        // quien la tenía abierta guardada; a partir de aquí su valor se vuelve a
+        // recordar con normalidad.
+        return { ...estado, leftPanelOpen: false };
       },
       partialize: (state) => ({
         leftPanelOpen: state.leftPanelOpen,

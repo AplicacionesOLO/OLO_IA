@@ -21,7 +21,7 @@
  * se lee como una consulta que falló.
  */
 
-import { History } from 'lucide-react';
+import { ChevronRight, History } from 'lucide-react';
 
 import { Panel } from '../../../design/foundation/Panel';
 import { cn } from '../../../design/utils/cn';
@@ -93,19 +93,29 @@ export function InspectionChanges({
   })).filter((g) => g.filas.length > 0);
 
   return (
-    <Panel level="support" radius="lg" pad="sm" className={cn('flex flex-col gap-3', className)}>
-      <span className="flex items-center gap-2">
-        <History strokeWidth={1.5} className="size-3.5 text-[var(--icon-muted)]" />
-        <span className="t-label text-[var(--text-secondary)]">
-          Desde el recorrido anterior
-        </span>
-        <span className="t-mono-xs text-[var(--text-faint)]">
-          {cambios.length} hueco(s) con algo que decir
-        </span>
-      </span>
+    <Panel level="support" radius="lg" pad="sm" className={cn('flex flex-col', className)}>
+      {/* Colapsado SIEMPRE por defecto: es un panel de consulta, no algo que deba
+          ocupar sitio de primeras. La cabecera —con el recuento— queda visible como
+          resumen y quien quiera el detalle lo despliega. Sin estado persistido: cada
+          carga arranca cerrado. */}
+      <details className="group flex flex-col gap-3">
+        <summary className="flex cursor-pointer list-none items-center gap-2 text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
+          <ChevronRight
+            strokeWidth={1.5}
+            className="size-3.5 shrink-0 text-[var(--icon-muted)] transition-transform group-open:rotate-90"
+          />
+          <History strokeWidth={1.5} className="size-3.5 text-[var(--icon-muted)]" />
+          <span className="t-label text-[var(--text-secondary)]">
+            Desde el recorrido anterior
+          </span>
+          <span className="t-mono-xs text-[var(--text-faint)]">
+            {cambios.length} hueco(s) con algo que decir
+          </span>
+        </summary>
 
-      {/* Los recuentos por veredicto, que es lo que se lee primero. */}
-      <div className="flex flex-wrap gap-x-5 gap-y-1">
+        <div className="flex flex-col gap-3 pt-3">
+          {/* Los recuentos por veredicto, que es lo que se lee primero. */}
+          <div className="flex flex-wrap gap-x-5 gap-y-1">
         {porVeredicto.map(({ v, filas }) => (
           <span key={v} className="flex items-center gap-1.5" title={meta(v)?.description}>
             <span
@@ -120,9 +130,9 @@ export function InspectionChanges({
         ))}
       </div>
 
-      <div className="flex flex-col gap-1">
-        {porVeredicto.flatMap(({ v, filas }) =>
-          filas.map((c) => (
+          <div className="flex flex-col gap-1">
+            {porVeredicto.flatMap(({ v, filas }) =>
+              filas.map((c) => (
             <button
               key={c.locationId}
               type="button"
@@ -147,10 +157,12 @@ export function InspectionChanges({
                 {estado(c.statusNow)}
                 {c.palletNow && c.palletNow !== c.palletBefore && ` · ahora ${c.palletNow}`}
               </span>
-            </button>
-          )),
-        )}
-      </div>
+                </button>
+              )),
+            )}
+          </div>
+        </div>
+      </details>
     </Panel>
   );
 }

@@ -64,6 +64,7 @@ import { SpatialTree, groupByFamily } from '../components/SpatialTree';
 import { LocationTable } from '../components/LocationTable';
 import { LocationDetail } from '../components/LocationDetail';
 import { InspectionChanges } from '../components/InspectionChanges';
+import { ContenidoPalletWms } from '../components/ContenidoPalletWms';
 import { LecturaObservada, SelectionReadout } from '../components/SelectionReadout';
 import { LayoutStatusPanel } from '../components/LayoutStatusPanel';
 import { Cluster3DView, prepararRutas, ReproductorRutas } from '../cluster3d/index';
@@ -1503,17 +1504,23 @@ function PanelInspector({
   }
 
   //  LO QUE LIDERA EL PANEL: qué hay en el hueco según el WMS frente a lo que vio el
-  //  dron. Si el hueco aún no se ha sobrevolado no hay lectura: se dice, no se simula.
-  const lead = inspeccion ? (
-    <LecturaObservada ov={inspeccion} />
-  ) : (
-    <div className="flex items-start gap-2 rounded-[var(--radius-sm)] p-2 [background:var(--glass-1)]">
-      <ScanEye strokeWidth={1.5} className="mt-0.5 size-3.5 shrink-0 text-[var(--icon-muted)]" />
-      <span className="t-mono-xs text-[var(--text-faint)]">
-        Aún sin inspección del dron en este hueco. Cuando un vuelo lo cubra, aquí verás
-        lo que la cámara leyó frente a lo que el WMS declara.
-      </span>
-    </div>
+  //  dron, y debajo el contenido del pallet según el WMS (bajo demanda). Si el hueco
+  //  aún no se ha sobrevolado no hay lectura del dron: se dice, no se simula.
+  const lead = (
+    <>
+      {inspeccion ? (
+        <LecturaObservada ov={inspeccion} />
+      ) : (
+        <div className="flex items-start gap-2 rounded-[var(--radius-sm)] p-2 [background:var(--glass-1)]">
+          <ScanEye strokeWidth={1.5} className="mt-0.5 size-3.5 shrink-0 text-[var(--icon-muted)]" />
+          <span className="t-mono-xs text-[var(--text-faint)]">
+            Aún sin inspección del dron en este hueco. Cuando un vuelo lo cubra, aquí verás
+            lo que la cámara leyó frente a lo que el WMS declara.
+          </span>
+        </div>
+      )}
+      <ContenidoPalletWms warehouseId={location.warehouseId} locationId={location.id} />
+    </>
   );
 
   return (

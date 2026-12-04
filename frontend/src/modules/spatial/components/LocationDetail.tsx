@@ -25,7 +25,7 @@
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
-import { AlertTriangle, Box, Hash, Infinity as InfinityIcon, Layers, Ruler, Tag, X } from 'lucide-react';
+import { AlertTriangle, Box, ChevronRight, Hash, Infinity as InfinityIcon, Layers, Tag, X } from 'lucide-react';
 
 import { Panel } from '../../../design/foundation/Panel';
 import { PanelHeader } from '../../../design/foundation/PanelHeader';
@@ -46,9 +46,21 @@ interface LocationDetailProps {
   onClose: () => void;
   /** Sin panel propio: el Inspector ya aporta el contenedor. */
   bare?: boolean;
+  /**
+   * Lo que LIDERA el panel: la comparación WMS-vs-dron de este hueco. Se inyecta
+   * desde fuera (no se consulta aquí) para no cruzar el import con SelectionReadout,
+   * que a su vez importa de este archivo.
+   */
+  lead?: React.ReactNode;
 }
 
-export function LocationDetail({ location, loading, onClose, bare = false }: LocationDetailProps) {
+export function LocationDetail({
+  location,
+  loading,
+  onClose,
+  bare = false,
+  lead,
+}: LocationDetailProps) {
   if (loading) {
     return (
       <div className="flex flex-col gap-4 py-8">
@@ -114,100 +126,106 @@ export function LocationDetail({ location, loading, onClose, bare = false }: Loc
         )}
       </div>
 
-      {/* ── Direccion, ya descompuesta ────────────────────────────────────── */}
-      <Seccion titulo="Direccion">
-        {location.codeForm === 'opaque' ? (
-          <Fila
-            icon={<Tag strokeWidth={1.5} className="size-3.5" />}
-            label="Formato"
-            value="Codigo opaco"
-            hint="No sigue el patron estructurado, asi que no tiene nivel ni posicion."
-          />
-        ) : null}
-        {location.rackCode && (
-          <Fila icon={<Box strokeWidth={1.5} className="size-3.5" />} label="Rack" value={location.rackCode} />
-        )}
-        {location.bayCode && (
-          <Fila
-            icon={<Layers strokeWidth={1.5} className="size-3.5" />}
-            label="Cuerpo"
-            value={location.bayCode}
-          />
-        )}
-        {location.logicalColumn != null && (
-          <Fila label="Columna" value={String(location.logicalColumn)} />
-        )}
-        {location.logicalLevel != null && (
-          <Fila label="Nivel" value={String(location.logicalLevel)} />
-        )}
-        {location.logicalPosition != null && (
-          <Fila label="Posicion" value={String(location.logicalPosition)} />
-        )}
-        {location.aisleCode ? (
-          <Fila label="Pasillo" value={location.aisleCode} />
-        ) : (
-          <Fila
-            label="Pasillo"
-            value="—"
-            hint="El catalogo del WMS no declara pasillos y no se inventan."
-          />
-        )}
-        {location.siteCode && <Fila label="Sitio" value={location.siteCode} />}
-      </Seccion>
+      {/* ── Lo que LIDERA: estado del hueco (WMS vs lo que vio el dron) ─────── */}
+      {lead}
 
-      {/* ── Identificadores ───────────────────────────────────────────────── */}
-      <Seccion titulo="Identificadores">
-        <Fila
-          icon={<Hash strokeWidth={1.5} className="size-3.5" />}
-          label="Codigo"
-          value={location.code}
-          mono
-        />
-        {location.externalCode && location.externalCode !== location.code && (
-          <Fila
-            label="Codigo del WMS"
-            value={location.externalCode}
-            mono
-            hint="Valor original, con su grafia exacta. Es lo que dice la etiqueta del estante."
+      {/* ── Ficha del catálogo (plegada): referencia, no lo primero ──────────
+          Dirección, identificadores y capacidad salen del CATÁLOGO del WMS: sirven
+          para confirmar una duda, pero no es lo que se viene a ver. Van plegados
+          para que el panel lidere con el estado del hueco. La geometría/levantamiento
+          métrico y los índices de rejilla se quitaron de aquí: aún no existen como
+          dato útil y solo añadían ruido al operador. */}
+      <details className="group border-t border-[var(--hairline-strong)] pt-3">
+        <summary className="flex cursor-pointer list-none items-center gap-2 text-[var(--text-muted)] hover:text-[var(--text-primary)]">
+          <ChevronRight
+            strokeWidth={1.5}
+            className="size-3.5 shrink-0 transition-transform group-open:rotate-90"
           />
-        )}
-        {location.externalLocationId && (
-          <Fila label="Id del WMS" value={location.externalLocationId} mono />
-        )}
-        <Fila
-          label="Procedencia"
-          value={
-            location.origin === 'catalog'
-              ? 'Catalogo del WMS'
-              : location.origin === 'inferred'
-                ? 'Inferida'
-                : 'Manual'
-          }
-        />
-      </Seccion>
+          <span className="t-label">Ficha del catálogo</span>
+          <span className="t-mono-xs text-[var(--text-faint)]">
+            dirección · identificadores · capacidad
+          </span>
+        </summary>
 
-      {/* ── Capacidad: tres estados ───────────────────────────────────────── */}
-      <Seccion titulo="Capacidad">
-        <CapacidadDetalle capacity={location.capacity} />
-      </Seccion>
+        <div className="flex flex-col gap-5 pt-4">
+          {/* ── Direccion, ya descompuesta ────────────────────────────────── */}
+          <Seccion titulo="Direccion">
+            {location.codeForm === 'opaque' ? (
+              <Fila
+                icon={<Tag strokeWidth={1.5} className="size-3.5" />}
+                label="Formato"
+                value="Codigo opaco"
+                hint="No sigue el patron estructurado, asi que no tiene nivel ni posicion."
+              />
+            ) : null}
+            {location.rackCode && (
+              <Fila icon={<Box strokeWidth={1.5} className="size-3.5" />} label="Rack" value={location.rackCode} />
+            )}
+            {location.bayCode && (
+              <Fila
+                icon={<Layers strokeWidth={1.5} className="size-3.5" />}
+                label="Cuerpo"
+                value={location.bayCode}
+              />
+            )}
+            {location.logicalColumn != null && (
+              <Fila label="Columna" value={String(location.logicalColumn)} />
+            )}
+            {location.logicalLevel != null && (
+              <Fila label="Nivel" value={String(location.logicalLevel)} />
+            )}
+            {location.logicalPosition != null && (
+              <Fila label="Posicion" value={String(location.logicalPosition)} />
+            )}
+            {location.aisleCode ? (
+              <Fila label="Pasillo" value={location.aisleCode} />
+            ) : (
+              <Fila
+                label="Pasillo"
+                value="—"
+                hint="El catalogo del WMS no declara pasillos y no se inventan."
+              />
+            )}
+            {location.siteCode && <Fila label="Sitio" value={location.siteCode} />}
+          </Seccion>
 
-      {/* ── Geometria: lo que hay y lo que no ─────────────────────────────── */}
-      <Seccion titulo="Geometria">
-        <Fila
-          icon={<Ruler strokeWidth={1.5} className="size-3.5" />}
-          label="Levantamiento metrico"
-          value="No existe"
-          hint="El catalogo esta disponible, pero el levantamiento metrico aun no existe."
-        />
-        {(location.logicalX != null || location.logicalY != null) && (
-          <Fila
-            label="Indices logicos"
-            value={`x ${location.logicalX ?? '—'} · y ${location.logicalY ?? '—'} · z ${location.logicalZ ?? '—'}`}
-            mono
-            hint="Indices de rejilla, NO metros. No se convierten a distancias."
-          />
-        )}
-      </Seccion>
+          {/* ── Identificadores ───────────────────────────────────────────── */}
+          <Seccion titulo="Identificadores">
+            <Fila
+              icon={<Hash strokeWidth={1.5} className="size-3.5" />}
+              label="Codigo"
+              value={location.code}
+              mono
+            />
+            {location.externalCode && location.externalCode !== location.code && (
+              <Fila
+                label="Codigo del WMS"
+                value={location.externalCode}
+                mono
+                hint="Valor original, con su grafia exacta. Es lo que dice la etiqueta del estante."
+              />
+            )}
+            {location.externalLocationId && (
+              <Fila label="Id del WMS" value={location.externalLocationId} mono />
+            )}
+            <Fila
+              label="Procedencia"
+              value={
+                location.origin === 'catalog'
+                  ? 'Catalogo del WMS'
+                  : location.origin === 'inferred'
+                    ? 'Inferida'
+                    : 'Manual'
+              }
+            />
+          </Seccion>
+
+          {/* ── Capacidad: tres estados ───────────────────────────────────── */}
+          <Seccion titulo="Capacidad">
+            <CapacidadDetalle capacity={location.capacity} />
+          </Seccion>
+        </div>
+      </details>
     </div>
   );
 

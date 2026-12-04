@@ -46,7 +46,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Boxes, Layers, Map as MapIcon } from 'lucide-react';
+import { Boxes, Layers, Map as MapIcon, ScanEye } from 'lucide-react';
 
 import { useSessionStore } from '../../../auth/sessionStore';
 import { cn } from '../../../design/utils/cn';
@@ -64,7 +64,7 @@ import { SpatialTree, groupByFamily } from '../components/SpatialTree';
 import { LocationTable } from '../components/LocationTable';
 import { LocationDetail } from '../components/LocationDetail';
 import { InspectionChanges } from '../components/InspectionChanges';
-import { SelectionReadout } from '../components/SelectionReadout';
+import { LecturaObservada, SelectionReadout } from '../components/SelectionReadout';
 import { LayoutStatusPanel } from '../components/LayoutStatusPanel';
 import { Cluster3DView, prepararRutas, ReproductorRutas } from '../cluster3d/index';
 import type { RutaPreparada } from '../cluster3d/index';
@@ -103,7 +103,7 @@ import {
   useWarehouses,
 } from '../services/useSpatial';
 import { useLayoutRepo, useSpatialCapabilities } from '../services/SpatialProvider';
-import type { InspectionOverlayMap } from '../inspection';
+import type { InspectionOverlayMap, LocationInspectionOverlay } from '../inspection';
 import type { InspeccionDeRack } from '../cluster3d/escena';
 import type { SlotLeido } from '../inspection';
 import type { LayoutStatus } from '../repositories/LayoutRepository';
@@ -281,6 +281,16 @@ export function SpatialExplorerPage() {
   //  se ha volado no tiene capa que ensenar, y habilitar el boton para pintarlo todo de
   //  gris «sin leer» seria prometer un dato que no hay.
   const inspectionAvailable = inspectionOverlay !== undefined;
+
+  //  Lectura del dron por hueco, para que el inspector lidere con «WMS vs dron».
+  //  Reúne las dos fuentes YA cargadas —la del rack activo (vista rack) y la de todo
+  //  el almacén (vista plano)—, así que no añade ninguna consulta.
+  const lecturaPorHueco = useMemo(() => {
+    const m = new Map<string, LocationInspectionOverlay>();
+    for (const f of slotsConsulta.data ?? []) m.set(f.locationId, f);
+    for (const f of inspeccionConsulta.data ?? []) m.set(f.locationId, f);
+    return m;
+  }, [slotsConsulta.data, inspeccionConsulta.data]);
 
   // ═══ URL ↔ ESTADO ═════════════════════════════════════════════════════════
   //
@@ -832,12 +842,20 @@ export function SpatialExplorerPage() {
                   layoutStatus={layoutStatus}
                   backendRackCount={summary.data?.rackCount ?? null}
                   withWorldGeometry={summary.data?.withWorldGeometry ?? null}
+                  inspeccion={
+                    nav.selectedLocationId
+                      ? lecturaPorHueco.get(nav.selectedLocationId)
+                      : undefined
+                  }
                 />
+                {/* La ocupacion del almacen es la foto GENERAL: pertenece a la vista sin
+                    seleccion, no al detalle de UN hueco. Al elegir un hueco se oculta
+                    para que el panel hable solo de ese hueco (WMS vs dron). */}
                 {/* La flota, solo en la vista del plano: es donde la ruta se DIBUJA,
                     y sus cifras sin el mapa al lado son una lista de numeros. */}
-                {/* La ocupacion va ANTES de la flota: es lo que el almacen mira todos
-                    los dias, y la flota es lo que se esta empezando a medir. */}
-                {warehouseId && <PanelOcupacion warehouseId={warehouseId} />}
+                {warehouseId && !nav.selectedLocationId && (
+                  <PanelOcupacion warehouseId={warehouseId} />
+                )}
                 {enPlano && warehouseId && (
                   <PanelFlota
                     warehouseId={warehouseId}
@@ -1442,6 +1460,7 @@ function PanelInspector({
   layoutStatus,
   backendRackCount,
   withWorldGeometry,
+  inspeccion,
 }: {
   location: SpatialLocation | undefined;
   loading: boolean;
@@ -1453,6 +1472,8 @@ function PanelInspector({
   layoutStatus: LayoutStatus;
   backendRackCount: number | null;
   withWorldGeometry: number | null;
+  /** Lo último que el dron vio en ESTE hueco. `undefined` si nunca se inspeccionó. */
+  inspeccion: LocationInspectionOverlay | undefined;
 }) {
   if (error) return <QueryError error={error} onRetry={onRetry} compact />;
 
@@ -1481,9 +1502,29 @@ function PanelInspector({
     );
   }
 
+  //  LO QUE LIDERA EL PANEL: qué hay en el hueco según el WMS frente a lo que vio el
+  //  dron. Si el hueco aún no se ha sobrevolado no hay lectura: se dice, no se simula.
+  const lead = inspeccion ? (
+    <LecturaObservada ov={inspeccion} />
+  ) : (
+    <div className="flex items-start gap-2 rounded-[var(--radius-sm)] p-2 [background:var(--glass-1)]">
+      <ScanEye strokeWidth={1.5} className="mt-0.5 size-3.5 shrink-0 text-[var(--icon-muted)]" />
+      <span className="t-mono-xs text-[var(--text-faint)]">
+        Aún sin inspección del dron en este hueco. Cuando un vuelo lo cubra, aquí verás
+        lo que la cámara leyó frente a lo que el WMS declara.
+      </span>
+    </div>
+  );
+
   return (
     <div className="overflow-y-auto">
-      <LocationDetail location={location} loading={false} onClose={onClose} bare />
+      <LocationDetail
+        location={location}
+        loading={false}
+        onClose={onClose}
+        bare
+        lead={lead}
+      />
     </div>
   );
 }
